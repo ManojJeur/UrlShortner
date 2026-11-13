@@ -54,6 +54,12 @@ services:
       - key: APP_AI_ENABLED
         value: true
 
+      - key: SPRING_AI_MODEL_CHAT
+        value: openai
+
+      - key: GROQ_API_KEY
+        sync: false
+
       - key: GROQ_BASE_URL
         value: https://api.groq.com/openai
 
