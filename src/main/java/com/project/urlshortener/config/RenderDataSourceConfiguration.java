@@ -9,6 +9,8 @@ import org.springframework.util.StringUtils;
 
 import javax.sql.DataSource;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Render provides Postgres as a standard PostgreSQL URI with credentials in
@@ -22,8 +24,6 @@ public class RenderDataSourceConfiguration {
     @Bean
     public DataSource dataSource(Environment environment) {
         String renderDatabaseUrl = environment.getRequiredProperty("DB_URL");
-        String username = environment.getRequiredProperty("DB_USERNAME");
-        String password = environment.getRequiredProperty("DB_PASSWORD");
 
         URI databaseUri;
         try {
@@ -38,6 +38,22 @@ public class RenderDataSourceConfiguration {
                 || !StringUtils.hasText(databaseUri.getRawPath())
                 || databaseUri.getRawPath().length() < 2) {
             throw new IllegalStateException("DB_URL must use the postgresql://user:password@host/database format");
+        }
+
+        String username;
+        String password;
+        String rawUserInfo = databaseUri.getRawUserInfo();
+        if (StringUtils.hasText(rawUserInfo)) {
+            int passwordSeparator = rawUserInfo.indexOf(':');
+            if (passwordSeparator < 1 || passwordSeparator == rawUserInfo.length() - 1) {
+                throw new IllegalStateException("DB_URL must include a PostgreSQL username and password");
+            }
+            username = decodeUriComponent(rawUserInfo.substring(0, passwordSeparator));
+            password = decodeUriComponent(rawUserInfo.substring(passwordSeparator + 1));
+        } else {
+            // Keep compatibility with PostgreSQL URLs that omit user info.
+            username = environment.getRequiredProperty("DB_USERNAME");
+            password = environment.getRequiredProperty("DB_PASSWORD");
         }
 
         StringBuilder jdbcUrl = new StringBuilder("jdbc:postgresql://")
@@ -56,5 +72,10 @@ public class RenderDataSourceConfiguration {
         dataSource.setPassword(password);
         dataSource.setDriverClassName("org.postgresql.Driver");
         return dataSource;
+    }
+
+    private String decodeUriComponent(String value) {
+        // URLDecoder treats '+' as a space, but '+' is a valid literal in URI user info.
+        return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
     }
 }
